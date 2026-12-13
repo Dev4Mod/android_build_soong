@@ -22,6 +22,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -313,6 +315,32 @@ func parseAvailableEnv() map[string]string {
 	return result
 }
 
+// applyGoMemorySettings applies GOGC and GOMEMLIMIT from the build environment. soong_build is
+// started with a clean process environment, so the Go runtime never sees them otherwise. On
+// machines with little RAM the default GOGC=100 lets the heap grow to twice the live data.
+func applyGoMemorySettings(env map[string]string) {
+	if v, ok := env["GOGC"]; ok {
+		if n, err := strconv.Atoi(v); err == nil {
+			debug.SetGCPercent(n)
+		}
+	}
+	if v, ok := env["GOMEMLIMIT"]; ok {
+		mult := int64(1)
+		for _, u := range []struct {
+			suffix string
+			mult   int64
+		}{{"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}} {
+			if strings.HasSuffix(v, u.suffix) {
+				v, mult = strings.TrimSuffix(v, u.suffix), u.mult
+				break
+			}
+		}
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			debug.SetMemoryLimit(n * mult)
+		}
+	}
+}
+
 func main() {
 	flag.Parse()
 
@@ -328,6 +356,7 @@ func main() {
 	android.InitSandbox(topDir)
 
 	availableEnv := parseAvailableEnv()
+	applyGoMemorySettings(availableEnv)
 
 	if availableEnv["SOONG_ENFORCE_NO_REANALYSIS"] == "true" {
 		fmt.Fprintln(os.Stderr, "Reanalysis will run due to build graph or product configuration change.")
