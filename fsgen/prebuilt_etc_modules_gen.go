@@ -369,7 +369,7 @@ func createPrebuiltEtcModulesInDirectory(ctx android.LoadHookContext, partition,
 		for _, etcInstallPath := range android.SortedKeys(etcInstallPathToFactoryList) {
 			// Do not break when found but iterate until the end to find a module with more
 			// specific install path
-			if strings.HasPrefix(destDir, etcInstallPath) {
+			if destDir == etcInstallPath || strings.HasPrefix(destDir, etcInstallPath+"/") {
 				etcInstallPathKey = etcInstallPath
 			}
 		}
